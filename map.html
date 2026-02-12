@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Unit IV (1861–1912) Map Pins</title>
+
+  <!-- Leaflet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+
+    .app {
+      height: 100%;
+      display: grid;
+      grid-template-columns: 340px 1fr;
+    }
+
+    .sidebar {
+      border-right: 1px solid #ddd;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      min-width: 260px;
+    }
+
+    .sidebar-header {
+      padding: 14px 14px 10px;
+      border-bottom: 1px solid #eee;
+    }
+
+    .sidebar-header h1 {
+      font-size: 14px;
+      margin: 0 0 8px;
+    }
+
+    .sidebar-header .hint {
+      font-size: 12px;
+      color: #444;
+      line-height: 1.25;
+    }
+
+    .sidebar-header input {
+      width: 100%;
+      margin-top: 10px;
+      padding: 9px 10px;
+      border: 1px solid #ccc;
+      border-radius: 10px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .count {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #333;
+    }
+
+    .list {
+      overflow: auto;
+      padding: 10px;
+    }
+
+    .item {
+      padding: 10px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      line-height: 1.15;
+      font-size: 13px;
+      border: 1px solid transparent;
+      user-select: none;
+    }
+
+    .item:hover {
+      background: #f5f5f5;
+      border-color: #eee;
+    }
+
+    .item small {
+      display: block;
+      margin-top: 6px;
+      color: #555;
+      font-size: 11px;
+    }
+
+    .divider {
+      height: 10px;
+    }
+
+    #map { height: 100%; width: 100%; }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h1>Unit IV Map Locations</h1>
+        <div class="hint">
+          Click a location to zoom to its pin. Use search to filter the list.
+        </div>
+        <input id="search" placeholder="Search: Gettysburg, Vicksburg, etc." />
+        <div class="count" id="count"></div>
+      </div>
+
+      <div class="list" id="list"></div>
+    </aside>
+
+    <main id="map"></main>
+  </div>
+
+  <script>
+    // ---- Study guide locations (approximate coordinates) ----
+    // Note: "Sherman's March to the Sea" is a route concept; we show it as a line + optional endpoints.
+    const places = [
+      { id: "little_bighorn", name: "Little Bighorn", detail: "Battle of the Little Bighorn", lat: 45.5650, lng: -107.4350 },
+      { id: "antietam", name: "Antietam", detail: "Sharpsburg, MD", lat: 39.4670, lng: -77.7440 },
+      { id: "wilderness", name: "The Wilderness", detail: "Spotsylvania/Orange, VA", lat: 38.3050, lng: -77.7380 },
+      { id: "appomattox", name: "Appomattox", detail: "Appomattox Court House, VA", lat: 37.3770, lng: -78.7980 },
+      { id: "gettysburg", name: "Gettysburg", detail: "Gettysburg, PA", lat: 39.8300, lng: -77.2310 },
+      { id: "chancellorsville", name: "Chancellorsville", detail: "Chancellorsville, VA", lat: 38.3020, lng: -77.6470 },
+
+      { id: "bullrun1", name: "1st Bull Run", detail: "Manassas, VA", lat: 38.8130, lng: -77.5210 },
+      { id: "bullrun2", name: "2nd Bull Run", detail: "Manassas, VA", lat: 38.8150, lng: -77.5350 },
+
+      { id: "vicksburg", name: "Vicksburg", detail: "Vicksburg, MS", lat: 32.3520, lng: -90.8770 },
+      { id: "seven_days", name: "Seven Days Battles", detail: "Near Richmond, VA", lat: 37.6280, lng: -77.4600 },
+      { id: "fredericksburg", name: "Fredericksburg", detail: "Fredericksburg, VA", lat: 38.3030, lng: -77.4600 },
+      { id: "shiloh", name: "Shiloh", detail: "Pittsburg Landing, TN", lat: 35.1380, lng: -88.3420 },
+      { id: "fort_henry", name: "Fort Henry", detail: "Near Tennessee River, TN", lat: 36.3350, lng: -88.4210 },
+      { id: "fort_donelson", name: "Fort Donelson", detail: "Near Dover, TN", lat: 36.4900, lng: -87.9240 },
+      { id: "cold_harbor", name: "Cold Harbor", detail: "Cold Harbor, VA", lat: 37.4030, lng: -77.1870 },
+      { id: "petersburg", name: "Petersburg", detail: "Petersburg, VA", lat: 37.2270, lng: -77.4020 },
+      { id: "richmond", name: "Richmond", detail: "Richmond, VA", lat: 37.5410, lng: -77.4360 },
+      { id: "washington_dc", name: "Washington, D.C.", detail: "Washington, D.C.", lat: 38.9070, lng: -77.0370 },
+      { id: "atlanta", name: "Atlanta", detail: "Atlanta, GA", lat: 33.7490, lng: -84.3880 }
+    ];
+
+    // Sherman's March route line (study-friendly, approximate)
+    const shermanRoute = [
+      [33.7490, -84.3880], // Atlanta
+      [33.0800, -83.2320], // Milledgeville (midpoint)
+      [32.0810, -81.0910]  // Savannah
+    ];
+
+    // Optional: add Savannah as a clickable endpoint marker (helps students)
+    const routeExtras = [
+      { id: "sherman_route", name: "Sherman’s March to the Sea", detail: "Route: Atlanta → Savannah (approx)", lat: 33.7490, lng: -84.3880, isRoute: true }
+    ];
+
+    // ---- Map setup ----
+    const map = L.map("map", { preferCanvas: true }).setView([37.5, -83.5], 5);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    // Layers
+    const markerLayer = L.layerGroup().addTo(map);
+
+    // Store markers by id so list clicks can find them
+    const markerById = new Map();
+
+    // Sherman route line
+    const marchLine = L.polyline(shermanRoute, { weight: 4, opacity: 0.9 }).addTo(map);
+    marchLine.bindPopup("<b>Sherman’s March to the Sea</b><br/>Study route: Atlanta → Savannah (approx).");
+
+    // ---- Render pins + sidebar list ----
+    const listEl = document.getElementById("list");
+    const countEl = document.getElementById("count");
+    const searchEl = document.getElementById("search");
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, c => (
+        { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]
+      ));
+    }
+
+    function clearAll() {
+      markerLayer.clearLayers();
+      markerById.clear();
+      listEl.innerHTML = "";
+    }
+
+    function addItemToList(p) {
+      const div = document.createElement("div");
+      div.className = "item";
+      div.innerHTML = `${escapeHtml(p.name)}<small>${escapeHtml(p.detail)}</small>`;
+      div.addEventListener("click", () => {
+        // If this is the Sherman's route pseudo-item, just zoom to route bounds
+        if (p.isRoute) {
+          map.fitBounds(marchLine.getBounds().pad(0.25));
+          marchLine.openPopup();
+          return;
+        }
+
+        const m = markerById.get(p.id);
+        if (!m) return;
+        map.setView(m.getLatLng(), Math.max(map.getZoom(), 8), { animate: true });
+        m.openPopup();
+      });
+      listEl.appendChild(div);
+    }
+
+    function render(filterText = "") {
+      clearAll();
+      const ft = filterText.trim().toLowerCase();
+
+      // Include route item in list (and filter it too)
+      const combined = [...routeExtras, ...places];
+
+      const filtered = combined.filter(p => {
+        const hay = (p.name + " " + p.detail).toLowerCase();
+        return hay.includes(ft);
+      });
+
+      // Create markers for non-route places
+      filtered.forEach(p => {
+        addItemToList(p);
+
+        if (p.isRoute) return;
+
+        const m = L.marker([p.lat, p.lng]).addTo(markerLayer);
+        m.bindPopup(`<b>${escapeHtml(p.name)}</b><br/>${escapeHtml(p.detail)}`);
+        markerById.set(p.id, m);
+      });
+
+      countEl.textContent = `Showing ${filtered.length} of ${combined.length} items.`;
+
+      // Fit bounds to what's visible (markers or route)
+      const bounds = [];
+      filtered.forEach(p => {
+        if (p.isRoute) {
+          // include route bounds
+          const b = marchLine.getBounds();
+          bounds.push(b.getSouthWest(), b.getNorthEast());
+        } else {
+          bounds.push([p.lat, p.lng]);
+        }
+      });
+
+      if (bounds.length > 0) {
+        map.fitBounds(L.latLngBounds(bounds).pad(0.2));
+      }
+    }
+
+    // Initial render
+    render("");
+
+    // Search filtering
+    searchEl.addEventListener("input", e => render(e.target.value));
+  </script>
+</body>
+</html>
